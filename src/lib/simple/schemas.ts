@@ -240,8 +240,37 @@ export const stageReportRecordSchema = z.object({
   farImprovements: z.array(z.string()),
   stepStats: z.array(stepStatSchema),
   newMistakesCount: z.number().int().nonnegative().optional(),
+  speakingSkipped: z.boolean().optional(),
 });
 export type StageReportRecord = z.infer<typeof stageReportRecordSchema>;
+
+export const examAnswerRecordSchema = z.discriminatedUnion("kind", [
+  z.object({
+    kind: z.literal("mcq"),
+    index: z.number().int().nonnegative(),
+  }),
+  z.object({
+    kind: z.literal("typed"),
+    text: z.string(),
+    errorCount: z.number().int().nonnegative().optional(),
+    complete: z.boolean().optional(),
+  }),
+  z.object({
+    kind: z.literal("order"),
+    tokens: z.array(z.string()),
+    text: z.string(),
+  }),
+  z.object({
+    kind: z.literal("writing"),
+    text: z.string(),
+  }),
+  z.object({
+    kind: z.literal("speaking"),
+    transcript: z.string(),
+    skipped: z.boolean().optional(),
+  }),
+]);
+export type ExamAnswerRecord = z.infer<typeof examAnswerRecordSchema>;
 
 export const stageStepResumeSchema = z.object({
   listenElapsedMs: z.number().nonnegative().optional(),
@@ -256,7 +285,9 @@ export const stageStepResumeSchema = z.object({
   grammarShowingIntro: z.boolean().optional(),
   grammarItemIndex: z.number().int().nonnegative().optional(),
   examQuestionIndex: z.number().int().nonnegative().optional(),
-  examAnswers: z.record(z.string(), z.number().int().nonnegative()).optional(),
+  examAnswers: z
+    .record(z.string(), z.union([z.number().int().nonnegative(), examAnswerRecordSchema]))
+    .optional(),
 });
 export type StageStepResume = z.infer<typeof stageStepResumeSchema>;
 

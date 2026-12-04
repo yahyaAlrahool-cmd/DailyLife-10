@@ -15,7 +15,7 @@ export type PracticeReviewLink =
     };
 
 export interface PracticeFeedbackPanelProps {
-  status: "idle" | "correct" | "wrong";
+  status: "idle" | "correct" | "wrong" | "skipped";
   userAnswer?: string | null;
   correctAnswer?: string | null;
   whyRight?: string | null;
@@ -38,6 +38,8 @@ export interface PracticeFeedbackPanelProps {
   idlePrompt?: string;
   variant?: "dark" | "path";
   showNextButton?: boolean;
+  /** Show Your answer, Correct answer, Arabic, and Review link even when status is correct (e.g. Exam Correction Report). */
+  showDetailsWhenCorrect?: boolean;
 }
 
 function buildFallbackHref(reviewLink: PracticeReviewLink): string {
@@ -138,6 +140,7 @@ export function PracticeFeedbackPanel({
   idlePrompt = "Choose or build an answer to check immediately.",
   variant = "dark",
   showNextButton = true,
+  showDetailsWhenCorrect = false,
 }: PracticeFeedbackPanelProps) {
   const isPath = variant === "path";
   const rightExplanation = whyRight?.trim() ? whyRight.trim() : MISSING_EXPLANATION_TEXT;
@@ -145,9 +148,7 @@ export function PracticeFeedbackPanel({
   const unifiedWhy = why?.trim() ? why.trim() : null;
   const tipText = tip?.trim() ? tip.trim() : null;
   const visibleAr =
-    showArabic &&
-    Boolean(arWhy?.trim()) &&
-    (arWhySource !== "draft" || showDraftArabic)
+    showArabic && Boolean(arWhy?.trim()) && (arWhySource !== "draft" || showDraftArabic)
       ? arWhy!.trim()
       : null;
 
@@ -156,12 +157,16 @@ export function PracticeFeedbackPanel({
       ? "border-emerald-500/50 bg-emerald-500/10"
       : status === "wrong"
         ? "border-red-500/50 bg-red-500/10"
-        : "border-border bg-surface/60"
+        : status === "skipped"
+          ? "border-amber-500/40 bg-amber-500/10"
+          : "border-border bg-surface/60"
     : status === "correct"
       ? "border-[#2fd37a]/55 bg-[#2fd37a]/10"
       : status === "wrong"
         ? "border-[#ff5d5d]/55 bg-[#ff5d5d]/10"
-        : "border-[#2b2728] bg-[#141112]";
+        : status === "skipped"
+          ? "border-[#ffb454]/45 bg-[#ffb454]/10"
+          : "border-[#2b2728] bg-[#141112]";
 
   const mutedClass = isPath ? "text-muted-foreground" : "text-[#a8a2a3]";
   const primaryTextClass = isPath ? "text-foreground" : "text-[#f4f1f0]";
@@ -188,18 +193,98 @@ export function PracticeFeedbackPanel({
         </div>
       )}
 
+      {status === "skipped" && (
+        <>
+          <div className="min-w-0 space-y-1">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-0.5 text-xs sm:text-sm">
+              <span className={`font-bold ${tipClass}`}>
+                Your answer: {userAnswer ?? "Skipped (microphone unavailable)"}
+              </span>
+              {correctAnswer && (
+                <span className={`font-bold ${greenClass}`}>Target: {correctAnswer}</span>
+              )}
+            </div>
+            <p className={`line-clamp-2 text-xs leading-snug ${primaryTextClass}`}>
+              {unifiedWhy ?? "Microphone unavailable — Speaking skipped (not counted wrong)."}
+            </p>
+            {visibleAr && (
+              <ArabicText
+                text={visibleAr}
+                source={arWhySource}
+                fontSizePx={13}
+                muted
+                className="leading-snug"
+              />
+            )}
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            {reviewLink ? (
+              <SafeReviewRuleLink
+                reviewLink={reviewLink}
+                label={reviewLink.label ?? "Review the rule"}
+                onClick={onReviewLinkClick}
+                className={linkClass}
+              />
+            ) : (
+              <span />
+            )}
+          </div>
+        </>
+      )}
+
       {status === "correct" && (
         <>
           <div className="min-w-0 space-y-1.5">
-            <div className={`flex items-center gap-2 text-sm font-extrabold ${greenClass}`}>
-              <CheckCircle2 className="size-4 shrink-0" aria-hidden="true" />
-              <span>Correct</span>
-            </div>
-            <p className={`line-clamp-2 text-xs leading-relaxed sm:text-sm ${primaryTextClass}`}>
-              {rightExplanation}
-            </p>
+            {showDetailsWhenCorrect ? (
+              <>
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-0.5 text-xs sm:text-sm">
+                  <span className={`inline-flex items-center gap-1 font-bold ${greenClass}`}>
+                    <CheckCircle2 className="size-4 shrink-0" aria-hidden="true" />
+                    <span>Your answer: {userAnswer ?? "—"}</span>
+                  </span>
+                  <span className={`font-bold ${greenClass}`}>
+                    Correct answer: {correctAnswer ?? "—"}
+                  </span>
+                </div>
+                <p className={`line-clamp-2 text-xs leading-snug ${primaryTextClass}`}>
+                  <span className={`font-semibold ${greenClass}`}>Why: </span>
+                  <span>{rightExplanation}</span>
+                </p>
+                {visibleAr && (
+                  <ArabicText
+                    text={visibleAr}
+                    source={arWhySource}
+                    fontSizePx={13}
+                    muted
+                    className="leading-snug"
+                  />
+                )}
+              </>
+            ) : (
+              <>
+                <div className={`flex items-center gap-2 text-sm font-extrabold ${greenClass}`}>
+                  <CheckCircle2 className="size-4 shrink-0" aria-hidden="true" />
+                  <span>Correct</span>
+                </div>
+                <p
+                  className={`line-clamp-2 text-xs leading-relaxed sm:text-sm ${primaryTextClass}`}
+                >
+                  {rightExplanation}
+                </p>
+              </>
+            )}
           </div>
-          <div className="flex items-center justify-end gap-2">
+          <div className="flex items-center justify-between gap-2">
+            {showDetailsWhenCorrect && reviewLink ? (
+              <SafeReviewRuleLink
+                reviewLink={reviewLink}
+                label={reviewLink.label ?? "Review the rule"}
+                onClick={onReviewLinkClick}
+                className={linkClass}
+              />
+            ) : (
+              <span />
+            )}
             {showNextButton && onNext && (
               <button type="button" onClick={onNext} className={nextBtnClass}>
                 {nextLabel}

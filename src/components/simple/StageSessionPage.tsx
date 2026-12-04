@@ -635,7 +635,7 @@ export function StageSessionPage({ stageId, initialStep }: StageSessionPageProps
   }, [catalog, stageId]);
 
   const handleFinishStageExam = async (
-    result: { overallPct: number; bySkill: SkillAccuracy },
+    result: { overallPct: number; bySkill: SkillAccuracy; speakingSkipped?: boolean },
     afterAction: "report" | "next" = "report",
   ) => {
     if (!story) return;
@@ -656,8 +656,7 @@ export function StageSessionPage({ stageId, initialStep }: StageSessionPageProps
     const startedMs = Date.parse(session.startedAt);
     const snap = readSnapshotSync();
     const newMistakesCount = snap.mistakes.filter((m) => {
-      const matchesStage =
-        m.stageId === stageId || m.stageId === `grammar-${story.grammarStageId}`;
+      const matchesStage = m.stageId === stageId || m.stageId === `grammar-${story.grammarStageId}`;
       if (!matchesStage) return false;
       const updatedMs = Date.parse(m.updatedAt);
       return Number.isNaN(startedMs) || Number.isNaN(updatedMs) || updatedMs >= startedMs;
@@ -669,6 +668,8 @@ export function StageSessionPage({ stageId, initialStep }: StageSessionPageProps
       session: completedSession,
       grammarRule,
       examBySkill: result.bySkill,
+      examOverallPct: result.overallPct,
+      ...(result.speakingSkipped ? { speakingSkipped: true } : {}),
       previousReports: reports,
       newMistakesCount,
     });

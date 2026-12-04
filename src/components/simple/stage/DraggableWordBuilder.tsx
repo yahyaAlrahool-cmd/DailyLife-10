@@ -30,6 +30,8 @@ export interface DraggableWordBuilderProps {
   mode: BuilderCheckMode;
   checked: boolean;
   reduceMotion?: boolean;
+  /** Neutral exam mode: saves answer cleanly without revealing correct/wrong tokens or feedback box. */
+  examMode?: boolean;
   onCheckResult: (result: BuilderCheckResult) => void;
 }
 
@@ -60,6 +62,7 @@ export function DraggableWordBuilder({
   mode,
   checked,
   reduceMotion = false,
+  examMode = false,
   onCheckResult,
 }: DraggableWordBuilderProps) {
   const [state, setState] = useState<BuilderState>(() => createBuilderState(tokens));
@@ -618,13 +621,15 @@ export function DraggableWordBuilder({
       const isGrabbed = keyboardGrabbedId === chip.id;
       const checkedToken = lastResult?.tokenResults[visibleIdx];
       const chipColor =
-        checked && checkedToken
+        !examMode && checked && checkedToken
           ? checkedToken.isWrong
             ? "border-[#ff5d5d] bg-[#ff5d5d]/20 text-[#ff5d5d]"
             : "border-[#2fd37a] bg-[#2fd37a] text-[#072213]"
           : isGrabbed
             ? "border-[#f4f1f0] bg-[#2fd37a] text-[#072213] ring-2 ring-[#f4f1f0]"
-            : "border-[#2fd37a] bg-[#2fd37a] text-[#072213]";
+            : examMode
+              ? "border-[#2fd37a] bg-[#1b1819] text-[#f4f1f0]"
+              : "border-[#2fd37a] bg-[#2fd37a] text-[#072213]";
 
       nodes.push(
         <button
@@ -754,7 +759,7 @@ export function DraggableWordBuilder({
             onClick={handleCheck}
             className="dh-simple-btn dh-simple-btn-primary"
           >
-            Check
+            {examMode ? "Save answer" : "Check"}
           </button>
           <button
             type="button"
@@ -777,8 +782,8 @@ export function DraggableWordBuilder({
         </div>
       )}
 
-      {/* Post-Check Comparison: user sentence with wrong words RED + correct sentence GREEN */}
-      {checked && lastResult && (
+      {/* Post-Check Comparison: hidden in neutral examMode */}
+      {!examMode && checked && lastResult && (
         <div className="dh-simple-card dh-fade-up space-y-2 p-4" data-testid="dnd-check-result">
           <p className="text-sm font-semibold">
             <span className="text-[#a8a2a3]">Your answer: </span>

@@ -1,7 +1,11 @@
 import { AR_DRAFT } from "@/content/simple/mock/ar-draft";
 import { logPerfEvent } from "@/lib/simple/perf-logger";
+import {
+  logMissingExplanationInDev,
+  MISSING_EXPLANATION_TEXT,
+} from "@/lib/simple/practice-feedback";
+import { evaluateExamWritingLocal, type ExamQuestionItem } from "@/lib/simple/exam-builder";
 import type { GrammarRule } from "@/lib/simple/schemas";
-import type { ExamQuestionItem } from "@/lib/simple/exam-builder";
 import {
   explainRule1PartsOfSpeech,
   explainRule2SubjectPronouns,
@@ -167,8 +171,341 @@ export function explainWrongAnswer(ctx: ExplainContext): ExplanationResult {
   };
 }
 
+export interface ExamQuestionExplanation extends ExplanationResult {
+  whyWrong: string;
+  whyRight: string;
+}
+
+function withExamWhy(
+  base: ExplanationResult,
+  whyWrong: string,
+  whyRight: string,
+  correctAnswer: string,
+): ExamQuestionExplanation {
+  const withAr = attachVerifiedOrDraftSentenceArabic(base, correctAnswer);
+  return {
+    ...withAr,
+    whyWrong,
+    whyRight,
+  };
+}
+
 /**
- * Plain-English 4-part explainer for Final Exam Result wrong questions.
+ * Plain-English explainer for any Final Exam Result question (right, wrong, or skipped).
+ * Never invents missing explanations: returns "No explanation yet" and logs in DEV when missing.
+ */
+export function explainExamQuestion(input: {
+  question: ExamQuestionItem;
+  userAnswer: string;
+  status: "correct" | "wrong" | "skipped";
+  grammarRule: GrammarRule;
+  words350?: ExplainContext["context"] extends infer C
+    ? C extends { words350?: infer W }
+      ? W
+      : undefined
+    : never;
+  oxford?: ExplainContext["context"] extends infer C
+    ? C extends { oxford?: infer O }
+      ? O
+      : undefined
+    : never;
+}): ExamQuestionExplanation {
+  const { question, userAnswer, status, grammarRule } = input;
+  const correctAnswer = (
+    question.correctAnswer ||
+    question.options[question.correctIndex] ||
+    ""
+  ).trim();
+
+  const missingResult = (field: "whyRight" | "whyWrong"): ExamQuestionExplanation => {
+    logMissingExplanationInDev({
+      source: `exam-${question.skill}`,
+      itemId: question.id,
+      field,
+      prompt: question.prompt,
+    });
+    return {
+      why: MISSING_EXPLANATION_TEXT,
+      whyWrong: MISSING_EXPLANATION_TEXT,
+      whyRight: MISSING_EXPLANATION_TEXT,
+      tip: "Open Review the rule to study this item.",
+      patternTag: "missing-explanation",
+      arWhy: null,
+      isFallback: true,
+    };
+  };
+
+  if (status === "skipped") {
+    const whyRight = correctAnswer
+      ? `Example clear spoken answer: "${correctAnswer}".`
+      : MISSING_EXPLANATION_TEXT;
+    return withExamWhy(
+      {
+        why: "Microphone was unavailable, so Speaking was skipped and not counted wrong.",
+        tip: "Check microphone permission in browser settings when you want to practice Speaking.",
+        patternTag: "exam-speaking-skipped",
+      },
+      "Skipped because microphone input was unavailable.",
+      whyRight,
+      correctAnswer,
+    );
+  }
+
+  if (question.skill === "grammar") {
+    const itemType =
+      question.questionKind === "grammar_order"
+        ? "word_order"
+        : question.questionKind === "grammar_fill"
+          ? "fill_gap"
+          : "fix_error";
+    const ruleRight = grammarRule.formula
+      ? `Follows Rule ${grammarRule.id} (${grammarRule.titleEn}): ${grammarRule.formula}.`
+      : correctAnswer
+        ? `Matches the Rule ${grammarRule.id} sentence "${correctAnswer}".`
+        : MISSING_EXPLANATION_TEXT;
+
+    if (status === "correct") {
+      if (!grammarRule.formula && !correctAnswer) return missingResult("whyRight");
+      return withExamWhy(
+        {
+          why: ruleRight,
+          tip: grammarRule.formula
+            ? `Pattern: ${grammarRule.formula}`
+            : `Review Rule ${grammarRule.id}.`,
+          patternTag: `exam-grammar-rule-${grammarRule.id}`,
+        },
+        "",
+        ruleRight,
+        correctAnswer,
+      );
+    }
+
+    const res = explainWrongAnswer({
+      ruleId: question.ruleId ?? grammarRule.id,
+      prompt: question.prompt,
+      userAnswer,
+      correctAnswer,
+      itemType,
+      context: {
+        ruleTitle: grammarRule.titleEn,
+        formula: grammarRule.formula,
+        ...(question.storySentence ? { sentence: question.storySentence } : {}),
+      },
+    });
+
+    if (res.isFallback) {
+      return missingResult("whyWrong");
+    }
+
+    return {
+      ...res,
+      whyWrong: res.why,
+      whyRight: ruleRight,
+      why: `${res.why} ${ruleRight}`.trim(),
+    };
+  }
+
+  if (question.skill === "words") {
+    const w350Match = input.words350?.find(
+      (w) => w.word.toLowerCase() === correctAnswer.toLowerCase(),
+    );
+    const hasStoryCtx = Boolean(question.storySentence || w350Match);
+    if (!correctAnswer) return missingResult(status === "wrong" ? "whyWrong" : "whyRight");
+
+    if (status === "correct") {
+      const rightWhy = hasStoryCtx
+        ? `"${correctAnswer}"${w350Match?.pos ? ` (${w350Match.pos})` : ""} completes the sentence meaning accurately in "${question.storySentence ?? w350Match?.exampleEn ?? correctAnswer}".`
+        : MISSING_EXPLANATION_TEXT;
+      if (rightWhy === MISSING_EXPLANATION_TEXT) return missingResult("whyRight");
+      return withExamWhy(
+        {
+          why: rightWhy,
+          tip: `Keep using "${correctAnswer}" in short sentences.`,
+          patternTag: "exam-words-correct",
+        },
+        "",
+        rightWhy,
+        correctAnswer,
+      );
+    }
+
+    if (userAnswer === "(not answered)") {
+      if (!hasStoryCtx) return missingResult("whyWrong");
+      const whyWrong = `You left this word question blank.`;
+      const whyRight = `"${correctAnswer}" completes the meaning in "${question.storySentence ?? correctAnswer}".`;
+      return withExamWhy(
+        {
+          why: `${whyWrong} ${whyRight}`,
+          tip: `Remember "${correctAnswer}" in this stage sentence.`,
+          patternTag: "exam-words-blank",
+        },
+        whyWrong,
+        whyRight,
+        correctAnswer,
+      );
+    }
+
+    const res = explainWrongAnswer({
+      ruleId: null,
+      prompt: question.prompt,
+      userAnswer,
+      correctAnswer,
+      itemType: "word_quiz",
+      context: {
+        sentence: question.storySentence ?? question.prompt,
+        ...(input.words350 ? { words350: input.words350 } : {}),
+        ...(input.oxford ? { oxford: input.oxford } : {}),
+      },
+    });
+
+    if (res.isFallback) return missingResult("whyWrong");
+    const whyRight = question.storySentence
+      ? `"${correctAnswer}" matches the meaning in "${question.storySentence}".`
+      : res.tip;
+    return {
+      ...res,
+      whyWrong: res.why,
+      whyRight,
+    };
+  }
+
+  if (question.skill === "listening") {
+    if (!question.audioText && !correctAnswer) {
+      return missingResult(status === "wrong" ? "whyWrong" : "whyRight");
+    }
+    const whyRight = `The spoken audio says every word in "${correctAnswer}".`;
+    if (status === "correct") {
+      return withExamWhy(
+        {
+          why: whyRight,
+          tip: "Listen for word endings and small helper words (a, the, in, is).",
+          patternTag: "exam-listening-match",
+        },
+        "",
+        whyRight,
+        correctAnswer,
+      );
+    }
+    const whyWrong =
+      userAnswer === "(not answered)"
+        ? "You did not finish typing what the audio said."
+        : `You typed "${userAnswer}", which differs from the spoken words in the audio.`;
+    return withExamWhy(
+      {
+        why: `${whyWrong} ${whyRight}`,
+        tip: "Replay the audio and listen for key nouns, verbs, and small helper words.",
+        patternTag: "exam-listening-match",
+      },
+      whyWrong,
+      whyRight,
+      correctAnswer,
+    );
+  }
+
+  if (question.skill === "reading") {
+    if (!question.storySentence && !question.passageText) {
+      return missingResult(status === "wrong" ? "whyWrong" : "whyRight");
+    }
+    const whyRight = `The reading passage directly states: "${correctAnswer}".`;
+    if (status === "correct") {
+      return withExamWhy(
+        {
+          why: whyRight,
+          tip: "Match exact facts from the passage before selecting an option.",
+          patternTag: "exam-reading-detail",
+        },
+        "",
+        whyRight,
+        correctAnswer,
+      );
+    }
+    const whyWrong =
+      userAnswer === "(not answered)"
+        ? "You left this reading question unanswered."
+        : `"${userAnswer}" is not stated in the story passage.`;
+    return withExamWhy(
+      {
+        why: `${whyWrong} ${whyRight}`,
+        tip: "Check who did the action and the exact details in the passage.",
+        patternTag: "exam-reading-detail",
+      },
+      whyWrong,
+      whyRight,
+      correctAnswer,
+    );
+  }
+
+  if (question.skill === "writing") {
+    if (!correctAnswer) return missingResult(status === "wrong" ? "whyWrong" : "whyRight");
+    const check = evaluateExamWritingLocal(
+      userAnswer === "(not answered)" ? "" : userAnswer,
+      question.targetWords ?? [],
+    );
+    const whyRight = `A clean sentence starts with a capital letter, uses a target word, and ends with punctuation (example: "${correctAnswer}").`;
+    if (status === "correct") {
+      return withExamWhy(
+        {
+          why: "Your sentence meets all local writing checks (length, capitalization, punctuation, and target vocabulary).",
+          tip: "Clear Subject + Verb + Object makes writing easy to read.",
+          patternTag: "exam-writing-sentence",
+        },
+        "",
+        whyRight,
+        correctAnswer,
+      );
+    }
+    const whyWrong =
+      userAnswer === "(not answered)"
+        ? "You did not submit a written answer."
+        : check.issues.join(" ");
+    return withExamWhy(
+      {
+        why: `${whyWrong} ${whyRight}`,
+        tip: "Start with a capital letter, write at least 4 words, include a target word, and end with punctuation.",
+        patternTag: "exam-writing-sentence",
+      },
+      whyWrong,
+      whyRight,
+      correctAnswer,
+    );
+  }
+
+  if (question.skill === "speaking") {
+    if (!correctAnswer) return missingResult(status === "wrong" ? "whyWrong" : "whyRight");
+    const whyRight = `Saying the full target sentence clearly covers key words like "${(question.targetWords ?? []).slice(0, 3).join(", ") || correctAnswer}".`;
+    if (status === "correct") {
+      return withExamWhy(
+        {
+          why: "Your spoken response included the key target words clearly.",
+          tip: "Keep speaking in full, natural sentences at a steady pace.",
+          patternTag: "exam-speaking-response",
+        },
+        "",
+        whyRight,
+        correctAnswer,
+      );
+    }
+    const whyWrong =
+      userAnswer === "(not answered)" || userAnswer === "(no speech captured)"
+        ? "No speech was captured for this prompt."
+        : `Your transcript ("${userAnswer}") missed key target words from the expected sentence.`;
+    return withExamWhy(
+      {
+        why: `${whyWrong} ${whyRight}`,
+        tip: "Listen to the prompt audio once, then speak the whole sentence steadily.",
+        patternTag: "exam-speaking-response",
+      },
+      whyWrong,
+      whyRight,
+      correctAnswer,
+    );
+  }
+
+  return missingResult(status === "wrong" ? "whyWrong" : "whyRight");
+}
+
+/**
+ * Backwards-compatible wrapper for wrong Final Exam questions.
  */
 export function explainExamWrongQuestion(input: {
   question: ExamQuestionItem;
@@ -184,89 +521,9 @@ export function explainExamWrongQuestion(input: {
       ? O
       : undefined
     : never;
-}): ExplanationResult {
-  const { question, userAnswer, grammarRule } = input;
-  const correctAnswer = question.options[question.correctIndex] ?? "";
-
-  if (question.skill === "grammar") {
-    return explainWrongAnswer({
-      ruleId: question.ruleId ?? grammarRule.id,
-      prompt: question.prompt,
-      userAnswer,
-      correctAnswer,
-      itemType: "fix_error",
-      context: {
-        ruleTitle: grammarRule.titleEn,
-        formula: grammarRule.formula,
-      },
-    });
-  }
-
-  if (question.skill === "words") {
-    return explainWrongAnswer({
-      ruleId: null,
-      prompt: question.prompt,
-      userAnswer,
-      correctAnswer,
-      itemType: "word_quiz",
-      context: {
-        sentence: question.storySentence ?? question.prompt,
-        ...(input.words350 ? { words350: input.words350 } : {}),
-        ...(input.oxford ? { oxford: input.oxford } : {}),
-      },
-    });
-  }
-
-  if (question.skill === "listening") {
-    return attachVerifiedOrDraftSentenceArabic(
-      {
-        why: `You picked "${userAnswer}", which is a different sentence from what was spoken in the audio. The sentence you heard is "${correctAnswer}".`,
-        tip: "Listen for key nouns and verbs at the start and end of the sentence.",
-        patternTag: "exam-listening-match",
-      },
-      correctAnswer,
-    );
-  }
-
-  if (question.skill === "reading") {
-    return attachVerifiedOrDraftSentenceArabic(
-      {
-        why: `"${userAnswer}" does not match what happened in the story. The true sentence from the story is "${correctAnswer}".`,
-        tip: "Check who did the action and the exact details in the story text.",
-        patternTag: "exam-reading-detail",
-      },
-      correctAnswer,
-    );
-  }
-
-  if (question.skill === "writing") {
-    return attachVerifiedOrDraftSentenceArabic(
-      {
-        why: `"${userAnswer}" is missing a clear Subject + Verb structure or proper capitalization and end punctuation. "${correctAnswer}" is a complete, clear sentence.`,
-        tip: "Start with a capital letter, use Subject + Verb + Object, and end with a period.",
-        patternTag: "exam-writing-sentence",
-      },
-      correctAnswer,
-    );
-  }
-
-  if (question.skill === "speaking") {
-    return attachVerifiedOrDraftSentenceArabic(
-      {
-        why: `"${userAnswer}" sounds unnatural or unclear in conversation. "${correctAnswer}" is a complete, polite spoken response.`,
-        tip: "Use a full, polite sentence instead of isolated words.",
-        patternTag: "exam-speaking-response",
-      },
-      correctAnswer,
-    );
-  }
-
-  logExplainerFallbackWarning(question.ruleId ?? null, question.skill);
-  return {
-    why: CHECK_THE_RULE_FALLBACK_TEXT,
-    tip: "Review the stage material for this skill.",
-    patternTag: "check-the-rule",
-    arWhy: null,
-    isFallback: true,
-  };
+}): ExamQuestionExplanation {
+  return explainExamQuestion({
+    ...input,
+    status: "wrong",
+  });
 }

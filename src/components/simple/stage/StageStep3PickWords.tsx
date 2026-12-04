@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { BookOpen } from "lucide-react";
 import type { OxfordWord, StoryPart, Word350Entry } from "@/lib/simple/schemas";
 import { findSuggestedWords, tokenizeSentenceWords } from "@/lib/simple/suggested-words";
@@ -54,8 +54,14 @@ export function StageStep3PickWords({
 
   const suggestedSet = useMemo(() => new Set(suggested.map((s) => s.normalized)), [suggested]);
 
+  const onProgressReportRef = useRef(onProgressReport);
+  onProgressReportRef.current = onProgressReport;
+
   useEffect(() => {
-    onProgressReport?.(selectedWords.length, Math.max(1, selectedWords.length + suggested.length));
+    onProgressReportRef.current?.(
+      selectedWords.length,
+      Math.max(1, selectedWords.length + suggested.length),
+    );
   }, [selectedWords.length, suggested.length]);
 
   useEffect(() => {
@@ -67,17 +73,20 @@ export function StageStep3PickWords({
   const [lastInspectedWord, setLastInspectedWord] = useState<string | null>(null);
   const [detailSubject, setDetailSubject] = useState<WordDetailSubject | null>(null);
 
-  const toggleWord = (word: string) => {
-    const clean = word.toLowerCase();
-    if (!clean) return;
-    if (selectedSet.has(clean)) {
-      onChangeSelectedWords(selectedWords.filter((w) => w.toLowerCase() !== clean));
-    } else {
-      audioManager.speakText(clean);
-      setLastInspectedWord(clean);
-      onChangeSelectedWords([...selectedWords, clean]);
-    }
-  };
+  const toggleWord = useCallback(
+    (word: string) => {
+      const clean = word.toLowerCase();
+      if (!clean) return;
+      if (selectedSet.has(clean)) {
+        onChangeSelectedWords(selectedWords.filter((w) => w.toLowerCase() !== clean));
+      } else {
+        audioManager.speakText(clean);
+        setLastInspectedWord(clean);
+        onChangeSelectedWords([...selectedWords, clean]);
+      }
+    },
+    [selectedSet, selectedWords, onChangeSelectedWords],
+  );
 
   const openWordDetail = (word: string) => {
     const clean = word.toLowerCase();
@@ -160,7 +169,7 @@ export function StageStep3PickWords({
         ),
       };
     });
-  }, [story.sentences, selectedSet, suggestedSet]);
+  }, [story.sentences, selectedSet, suggestedSet, toggleWord]);
 
   const mainStoryPanel = (
     <div

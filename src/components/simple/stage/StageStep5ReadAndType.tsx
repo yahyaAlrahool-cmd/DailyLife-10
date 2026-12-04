@@ -256,10 +256,13 @@ export function StageStep5ReadAndType({
     });
   }, [accuracyPct, wpm, missedWords, missedSentences, onRecordMetrics]);
 
+  const onProgressReportRef = useRef(onProgressReport);
+  onProgressReportRef.current = onProgressReport;
+
   useEffect(() => {
     const itemIndex = mode === "typing_phrases" ? safePromptIdx + 1 : activePageIndex + 1;
     const itemTotal = mode === "typing_phrases" ? typingPrompts.length : pages.length;
-    onProgressReport?.({
+    onProgressReportRef.current?.({
       step5Mode: mapInternalModeToResume(mode),
       step5PageIndex: activePageIndex,
       typingSource,
@@ -1578,6 +1581,7 @@ function Step5ReadAlongView({
   });
 
   const isPlaying = player.status === "playing";
+  const { activeIndex: playerActiveIndex, playSingleSentence: playPlayerSentence } = player;
   const paragraphGroups = useMemo(
     () => groupSegmentsIntoParagraphs(story.sentences.map((s, sIdx) => ({ sentence: s, sIdx }))),
     [story.sentences],
@@ -1592,7 +1596,7 @@ function Step5ReadAlongView({
           <p className="font-bold text-[#f4f1f0]">
             {group.map(({ sentence: s, sIdx }) => {
               const missed = missedSentences.includes(s.text);
-              const isActive = isPlaying && sIdx === player.activeIndex;
+              const isActive = isPlaying && sIdx === playerActiveIndex;
               const tokens = tokenizeSentenceWords(s.text);
               return (
                 <span
@@ -1616,7 +1620,7 @@ function Step5ReadAlongView({
                         type="button"
                         onClick={() => {
                           onSelectTapWord(tok.clean);
-                          player.playSingleSentence(sIdx);
+                          playPlayerSentence(sIdx);
                         }}
                         className={`inline rounded px-0.5 transition-colors hover:bg-[#231f21] ${
                           selectedTapWord === tok.clean
@@ -1643,8 +1647,8 @@ function Step5ReadAlongView({
       newWordsSet,
       selectedTapWord,
       isPlaying,
-      player.activeIndex,
-      player.playSingleSentence,
+      playerActiveIndex,
+      playPlayerSentence,
       onSelectTapWord,
     ],
   );

@@ -15,6 +15,8 @@ export function buildStageReport(input: {
   session: StageSessionState;
   grammarRule: GrammarRule;
   examBySkill: SkillAccuracy;
+  examOverallPct?: number;
+  speakingSkipped?: boolean;
   previousReports: readonly StageReportRecord[];
   newMistakesCount?: number;
   now?: Date;
@@ -22,19 +24,24 @@ export function buildStageReport(input: {
   const now = input.now ?? new Date();
   const s = input.session;
   const ex = input.examBySkill;
+  const speakingSkipped = Boolean(input.speakingSkipped);
 
-  const skillEntries: Array<{ key: string; pct: number }> = [
+  const skillEntries: Array<{ key: string; pct: number; skipped?: boolean }> = [
     { key: "Listening", pct: ex.listening },
     { key: "Words", pct: ex.words },
     { key: "Reading", pct: ex.reading },
     { key: "Grammar", pct: ex.grammar },
     { key: "Writing", pct: ex.writing },
-    { key: "Speaking", pct: ex.speaking },
+    { key: "Speaking", pct: ex.speaking, skipped: speakingSkipped },
   ];
 
-  const overallAccuracyPct = Math.round(
-    skillEntries.reduce((acc, item) => acc + item.pct, 0) / skillEntries.length,
-  );
+  const gradedSkills = skillEntries.filter((item) => !item.skipped);
+  const overallAccuracyPct =
+    input.examOverallPct !== undefined
+      ? Math.max(0, Math.min(100, Math.round(input.examOverallPct)))
+      : gradedSkills.length === 0
+        ? 100
+        : Math.round(gradedSkills.reduce((acc, item) => acc + item.pct, 0) / gradedSkills.length);
 
   const grammarPct =
     s.grammarTotalCount > 0
@@ -42,7 +49,7 @@ export function buildStageReport(input: {
       : ex.grammar;
 
   const strengths: string[] = [];
-  for (const sk of skillEntries) {
+  for (const sk of gradedSkills) {
     if (sk.pct >= 80) {
       strengths.push(`${sk.key} (${sk.pct}%)`);
     }
@@ -55,7 +62,7 @@ export function buildStageReport(input: {
   }
 
   const weaknesses: string[] = [];
-  for (const sk of skillEntries) {
+  for (const sk of gradedSkills) {
     if (sk.pct < 75) {
       weaknesses.push(`${sk.key} (${sk.pct}%)`);
     }
@@ -139,5 +146,6 @@ export function buildStageReport(input: {
     farImprovements,
     stepStats: s.stepStats,
     ...(input.newMistakesCount !== undefined ? { newMistakesCount: input.newMistakesCount } : {}),
+    ...(speakingSkipped ? { speakingSkipped: true } : {}),
   };
 }

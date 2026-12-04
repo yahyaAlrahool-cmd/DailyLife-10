@@ -13,7 +13,12 @@ import {
   type FreezeLogEntry,
 } from "@/lib/simple/perf-logger";
 import { localSimpleStore } from "@/lib/simple/store/local";
-import { MOCK_GRAMMAR_RULES, MOCK_STORY_PARTS, MOCK_WORDS_350, MOCK_OXFORD_WORDS } from "@/content/simple/mock/data";
+import {
+  MOCK_GRAMMAR_RULES,
+  MOCK_STORY_PARTS,
+  MOCK_WORDS_350,
+  MOCK_OXFORD_WORDS,
+} from "@/content/simple/mock/data";
 import { createMyWordRecord } from "@/lib/simple/word-bank";
 import { buildGrammarExercises } from "@/lib/simple/grammar-exercises";
 import { SessionWorkspaceProvider } from "@/components/simple/SessionWorkspaceContext";
@@ -42,8 +47,16 @@ class ResizeObserverMock {
 
 function renderWithRouter(node: ReactNode) {
   const rootRoute = createRootRoute({ component: () => <>{node}</> });
-  const indexRoute = createRoute({ getParentRoute: () => rootRoute, path: "/", component: () => null });
-  const wordsRoute = createRoute({ getParentRoute: () => rootRoute, path: "/words", component: () => null });
+  const indexRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/",
+    component: () => null,
+  });
+  const wordsRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/words",
+    component: () => null,
+  });
   const wordDetailRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: "/words/my/$wordId",
@@ -260,8 +273,8 @@ describe("PART R3.7: Instant correction in practice modes & mistakes bank", () =
     const firstSentence = story.pages[0]?.phrases[0] ?? story.sentences[0]!.text;
     const targetPhrase = firstSentence.toLowerCase().includes(pickedWord.toLowerCase())
       ? firstSentence
-      : story.sentences.find((s) => s.text.toLowerCase().includes(pickedWord.toLowerCase()))?.text ??
-        firstSentence;
+      : (story.sentences.find((s) => s.text.toLowerCase().includes(pickedWord.toLowerCase()))
+          ?.text ?? firstSentence);
 
     const customStory = {
       ...story,
@@ -535,6 +548,7 @@ describe("PART R3.7: Instant correction in practice modes & mistakes bank", () =
           pickedWords={["story"]}
           words350={MOCK_WORDS_350}
           grammarRule={MOCK_GRAMMAR_RULES[0]!}
+          initialQuestionIndex={4}
           onFinishExam={() => {}}
         />
       </SessionWorkspaceProvider>,
