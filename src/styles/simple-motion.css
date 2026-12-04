@@ -1,0 +1,245 @@
+/* Simple Mode Motion Rules — 60fps GPU-only transform & opacity */
+.dh-simple {
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-in: cubic-bezier(0.4, 0, 1, 1);
+}
+
+.dh-animating {
+  will-change: transform, opacity;
+}
+
+/* Progress bar (4px top bar): GPU scaleX transition */
+.dh-progress-fill {
+  transform-origin: left center;
+  transition: transform 300ms var(--ease-out);
+}
+
+/* New sentence / step fade-up (180ms) */
+@keyframes dh-fade-up {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.dh-fade-up {
+  animation: dh-fade-up 180ms var(--ease-out) both;
+}
+
+/* Route fallback fade (180ms) */
+@keyframes dh-route-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.dh-route-enter {
+  animation: dh-route-fade 180ms var(--ease-out) both;
+}
+
+/* Correct green fill (250ms) */
+@keyframes dh-correct-pop {
+  0% {
+    transform: scale3d(0.985, 0.985, 1);
+  }
+  50% {
+    transform: scale3d(1.015, 1.015, 1);
+  }
+  100% {
+    transform: scale3d(1, 1, 1);
+  }
+}
+
+.dh-correct-anim {
+  animation: dh-correct-pop 250ms var(--ease-out) both;
+}
+
+/* Wrong shake (200ms) */
+@keyframes dh-wrong-shake {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+  25% {
+    transform: translate3d(-6px, 0, 0);
+  }
+  75% {
+    transform: translate3d(6px, 0, 0);
+  }
+}
+
+.dh-wrong-shake {
+  animation: dh-wrong-shake 200ms var(--ease-out) both;
+}
+
+/* Mic listening pulse loop (1.2s on pseudo-element, zero layout cost) */
+.dh-mic-pulse {
+  position: relative;
+}
+
+.dh-mic-pulse::after {
+  content: "";
+  position: absolute;
+  inset: -8px;
+  border-radius: 9999px;
+  border: 2px solid var(--dh-green);
+  opacity: 0;
+  pointer-events: none;
+  animation: dh-mic-ring 1.2s var(--ease-out) infinite;
+}
+
+@keyframes dh-mic-ring {
+  0% {
+    transform: scale3d(0.92, 0.92, 1);
+    opacity: 0.7;
+  }
+  100% {
+    transform: scale3d(1.26, 1.26, 1);
+    opacity: 0;
+  }
+}
+
+/* Drawer slide (240ms) */
+.dh-drawer-panel {
+  transition: transform 240ms var(--ease-out);
+}
+
+.dh-drawer-scrim {
+  transition: opacity 240ms var(--ease-out);
+}
+
+/* SVG 5:00 timer ring (1s linear stroke-dashoffset) */
+.dh-ring-stroke {
+  transition: stroke-dashoffset 1s linear;
+}
+
+/* PageNavigator transitions (220ms) */
+.dh-page-layer {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
+.dh-page-transition {
+  transition:
+    transform 220ms var(--ease-out),
+    opacity 220ms ease-out;
+}
+
+.dh-page-spring {
+  transition:
+    transform 200ms var(--ease-out),
+    opacity 200ms ease-out;
+}
+
+/* Image decode fade-in */
+.dh-img-fade {
+  transition: opacity 180ms ease-out;
+}
+
+/* Inline typist blinking caret (CSS only, opacity-only GPU animation) */
+@keyframes dh-caret-pulse {
+  0%,
+  45% {
+    opacity: 1;
+  }
+  55%,
+  100% {
+    opacity: 0;
+  }
+}
+
+.dh-caret-blink {
+  display: inline-block;
+  width: 2.5px;
+  height: 0.92em;
+  margin-inline: 1.5px;
+  vertical-align: -0.1em;
+  border-radius: 999px;
+  background-color: var(--dh-green);
+  animation: dh-caret-pulse 1.05s steps(1, end) infinite;
+}
+
+/* Drag & Drop settle transition */
+.dh-dnd-chip {
+  touch-action: none;
+  user-select: none;
+}
+
+.dh-dnd-chip[data-dragging="true"] {
+  will-change: transform;
+}
+
+.dh-dnd-ghost {
+  pointer-events: none;
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 60;
+}
+
+.dh-dnd-ghost[data-dragging="true"] {
+  will-change: transform;
+}
+
+.dh-helper-dock {
+  touch-action: none;
+  user-select: none;
+}
+
+.dh-helper-dock[data-dragging="true"] {
+  will-change: transform;
+}
+
+/* Reduced motion: system OR manual Settings override */
+@media (prefers-reduced-motion: reduce) {
+  .dh-simple *,
+  .dh-simple *::before,
+  .dh-simple *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
+  .dh-mic-pulse::after {
+    animation: none !important;
+    opacity: 0.5;
+    transform: scale3d(1.08, 1.08, 1);
+  }
+  .dh-caret-blink {
+    animation: none !important;
+    opacity: 1;
+  }
+}
+
+.dh-simple[data-reduce-motion="true"] *,
+.dh-simple[data-reduce-motion="true"] *::before,
+.dh-simple[data-reduce-motion="true"] *::after {
+  animation-duration: 0.001ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.001ms !important;
+}
+
+.dh-simple[data-reduce-motion="true"] .dh-mic-pulse::after {
+  animation: none !important;
+  opacity: 0.5;
+  transform: scale3d(1.08, 1.08, 1);
+}
+
+.dh-simple[data-reduce-motion="true"] .dh-caret-blink {
+  animation: none !important;
+  opacity: 1;
+}
+
+/* Pause continuous CSS animations while the browser tab is hidden */
+html[data-tab-hidden="true"] .dh-simple *,
+html[data-tab-hidden="true"] .dh-simple *::before,
+html[data-tab-hidden="true"] .dh-simple *::after {
+  animation-play-state: paused !important;
+}
